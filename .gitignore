@@ -34,5 +34,7 @@ dist/
 *.sublime-project
 *log.txt
 skills
+skills/system/run-workflow/SKILL.md
 
 Extern-Markdown
+full_debug.log

@@ -1,12 +1,12 @@
 # Trainingsdatenquellen & Korpus-Dokumentation (FUTO-DE)
 
-Dieses Dokument beschreibt alle verwendeten Rohdatenquellen für den deutschen FUTO-Keyboard-Korpus, inklusive Download-Links, erwarteten Dateinamen in `DataSet/`, Zielanteilen für **v1.5**, Lizenzbedingungen und Filterregeln.
+Dieses Dokument beschreibt alle verwendeten Rohdatenquellen für den deutschen FUTO-Keyboard-Korpus, inklusive Download-Links, erwarteten Dateinamen in `DataSet/`, Zielanteilen für **v1_5**, Lizenzbedingungen und Filterregeln.
 
 ---
 
-## 1. Übersicht der Datenquellen (v1.5)
+## 1. Übersicht der Datenquellen (v1_5)
 
-| Quelle | Lokale Datei(en) in `DataSet/` | Domäne / Zweck | Zielanteil v1.5 | Lizenz / Bedingungen | Bezugsquelle |
+| Quelle | Lokale Datei(en) in `DataSet/` | Domäne / Zweck | Zielanteil v1_5 | Lizenz / Bedingungen | Bezugsquelle |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Reddit `r/FragReddit`** *(via Arctic Shift)* | `r_fragreddit_posts.jsonl`<br>`r_fragreddit_comments.jsonl` | Alltagssprache, Fragen & Antworten, lockeres Forum-Deutsch | ~32 % | Reddit User Agreement / Urheberrechte der jeweiligen Autoren *(nur lokal beziehen, **keine Weiterverbreitung** des Rohkorpus)* | [Arctic Shift Download Utility](https://arctic-shift.photon-reddit.com/download-utility) |
 | **OPUS OpenSubtitles (DE, v2018 mono)** | `opensubtitles_de.txt.gz` | Gesprochene Dialoge & kurze Chat-Antworten | ~23 % | Forschungs- & Bildungsnutzung; **Pflicht-Attribution** (Link auf `opensubtitles.org` + Zitation Lison & Tiedemann 2016) | [Direktdownload `de.txt.gz`](https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/de.txt.gz) / [OPUS Portal](https://opus.nlpl.eu/OpenSubtitles-v2018.php) |
@@ -27,7 +27,7 @@ Für alle frei per HTTP/HuggingFace-Streaming beziehbaren Quellen gibt es ein Hi
 # Prüfen, welche Quellen bereits lokal vorhanden sind (kein Download)
 python scripts/download_datasets.py --list
 
-# Fehlende v1.5-Quellen herunterladen (FineWeb-2 standardmäßig auf ~600 MB Text begrenzt)
+# Fehlende v1_5-Quellen herunterladen (FineWeb-2 standardmäßig auf ~600 MB Text begrenzt)
 python scripts/download_datasets.py --sources tatoeba opensubtitles leipzig_news fineweb2
 ```
 
@@ -71,8 +71,8 @@ Optionale Parameter für `FineWeb-2`:
 
 | Version | Quellen | Dateigröße | Zeilen (Chunks) | Wörter       | Gespeichert in |
 | :--- | :--- | :--- |:----------------|:-------------| :--- |
-| **v1** | ~85 % `r/FragReddit`, ~15 % `Wikipedia 2021` | `528 MB` | `4.363.852`     | `85.321.580` | `DataSet/corpus_de_v2.txt` |
-| **v1.5** | FragReddit + OpenSubtitles + FineWeb-2 DE + Leipzig (Web/Wiki/News) + Tatoeba | `1,38 GB` (`1.377 MB`) | *`11,09 mio`*     | *`214,4 mio`*  | `DataSet/corpus_de_v1_5.txt` |
+| **v1** | ~85 % `r/FragReddit`, ~15 % `Wikipedia 2021` | `528 MB` | `4.363.852`     | `85.321_580` | `DataSet/corpus_de_v2.txt` |
+| **v1_5** | FragReddit + OpenSubtitles + FineWeb-2 DE + Leipzig (Web/Wiki/News) + Tatoeba | `1,38 GB` (`1.377 MB`) | *`11,09 mio`*     | *`214,4 mio`*  | `DataSet/corpus_de_v1_5.txt` |
 
 Nach jedem Lauf von `python scripts/build_corpus.py` wird automatisch `DataSet/corpus_de_v1_5_stats.json` mit exakten Zeilen-, Wörter-, Byte- und Prozentwerten pro Quelle aktualisiert.
 

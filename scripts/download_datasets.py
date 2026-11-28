@@ -1,4 +1,4 @@
-"""Download-Helper für frei zugängliche v1.5-Trainingsdatenquellen."""
+"""Download-Helper für frei zugängliche v1_5-Trainingsdatenquellen."""
 from __future__ import annotations
 
 import argparse

@@ -18,7 +18,7 @@ SAFETENSOR_PATH = MODEL_DIR / "model.safetensors"
 LLAMA_DIR = BASE_DIR / "llama.cpp"
 ORIGINALMODEL = BASE_DIR / "Models" / "ml4_q6_k.gguf"  # bitte entsprechend des Speicherortes anpassen
 
-# Zielgewichte fuer den v1.5 Multi-Source-Korpus (Summe = 1.0)
+# Zielgewichte für den v1.5 Multi-Source-Korpus (Summe = 1.0)
 CORPUS_SOURCE_WEIGHTS = {
     "fragreddit": 0.32,
     "opensubtitles": 0.23,
@@ -30,7 +30,7 @@ CORPUS_SOURCE_WEIGHTS = {
 }
 
 # GGUF Output-Namen
-RAW_GGUF_NAME = "German-v1.5-unquantized.gguf"
+RAW_GGUF_NAME = "German-v1_5-unquantized.gguf"
 OUTPUT_GGUF_PATH = BASE_DIR / "Models" / RAW_GGUF_NAME
 
 # --- MODELL-METADATEN & ARCHITEKTUR  ---
@@ -74,7 +74,7 @@ FUTO_TOKENIZER_TYPE = "sentencepiece"
 
 # --- QUANTISIERUNG ---
 QUANT_LEVELS = {
-    "1": ("Q4_K_M", "German-v1.5-q4km.gguf"),
-    "2": ("Q5_K_M", "German-v1.5-q5km.gguf"),
-    "3": ("Q8_0",   "German-v1.5-q80.gguf"),
+    "1": ("Q4_K_M", "German-v1_5-q4km.gguf"),
+    "2": ("Q5_K_M", "German-v1_5-q5km.gguf"),
+    "3": ("Q8_0",   "German-v1_5-q80.gguf"),
 }

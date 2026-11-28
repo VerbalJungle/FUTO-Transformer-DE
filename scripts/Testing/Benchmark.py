@@ -792,7 +792,7 @@ def benchmark_model(
 def resolve_default_model() -> Path:
     models_dir = config.OUTPUT_GGUF_PATH.parent
     candidates = [
-        models_dir / "German-v1.5-q5km.gguf",
+        models_dir / "German-v1_5-q5km.gguf",
         models_dir / "German-v1-q5km.gguf",
         models_dir / "German-v1-q80.gguf",
         config.OUTPUT_GGUF_PATH,

@@ -1,4 +1,4 @@
-"""Trainiert das FUTO-DE Sprachmodell mit allen v1.5-Upgrades:
+"""Trainiert das FUTO-DE Sprachmodell mit allen v1_5-Upgrades:
 1. Dynamische <XBU>-Augmentierung pro Epoche (Multi-Word & Satzanfang-Boost)
 2. 2D-QWERTZ Soft-Embedding-Mixing (char_embed_mixing_v1) via inputs_embeds
 3. Erweiterter FutoAugmenter inkl. Prefix + Typo
@@ -858,7 +858,7 @@ def train(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Trainiert das FUTO-DE v1.5 Llama-Modell.")
+    parser = argparse.ArgumentParser(description="Trainiert das FUTO-DE v1_5 Llama-Modell.")
     parser.add_argument("--corpus", type=Path, default=config.CORPUS_PATH)
     parser.add_argument("--tokenizer", type=Path, default=config.FALLBACK_TOKENIZER_PATH)
     parser.add_argument("--output-dir", type=Path, default=None)

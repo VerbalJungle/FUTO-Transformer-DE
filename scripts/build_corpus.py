@@ -1,4 +1,4 @@
-"""Erstellt den bereinigten v1.5 Multi-Source-Tastatur-Korpus inkl. Held-out-Split & Cooldown."""
+"""Erstellt den bereinigten v1_5 Multi-Source-Tastatur-Korpus inkl. Held-out-Split & Cooldown."""
 from __future__ import annotations
 
 import argparse
@@ -589,7 +589,7 @@ def build_corpus(
     total_words = sum(len(line.split()) for line in combined)
     size_mb = output_path.stat().st_size / (1024 * 1024)
 
-    print("\n=== Korpus-Mischung (v1.5) ===")
+    print("\n=== Korpus-Mischung (v1_5) ===")
     source_stats: dict[str, dict] = {}
     for src, chunks in selected.items():
         cnt = len(chunks)
@@ -637,7 +637,7 @@ def _optional_path(raw: str) -> Path | None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Erstellt den FUTO-DE v1.5 Multi-Source-Korpus.")
+    parser = argparse.ArgumentParser(description="Erstellt den FUTO-DE v1_5 Multi-Source-Korpus.")
     parser.add_argument("--output", type=Path, default=config.CORPUS_PATH)
     parser.add_argument("--dataset-dir", type=Path, default=config.DATASET_DIR)
     parser.add_argument("--min-reddit-score", type=int, default=1)
