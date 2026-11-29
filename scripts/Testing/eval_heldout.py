@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
-from Benchmark import FutoPredictor, open_backend, resolve_default_model
+from Benchmark import FutoPredictor, open_backend, resolve_default_model, resolve_model_path
 from train_model import ASCII_LETTERS, QWERTZ_NEIGHBORS
 
 WORD_RE = re.compile(r"\S+")
@@ -298,80 +298,167 @@ def eval_xbu_stress(
     return {"supported": True, "modes": out}
 
 
+def _model_size_mb(path: Path) -> float:
+    if path.is_file():
+        return round(path.stat().st_size / (1024 * 1024), 2)
+    return round(
+        sum(f.stat().st_size for f in path.rglob("*.safetensors")) / (1024 * 1024), 2
+    )
+
+
+def evaluate_model(
+    model_path: Path,
+    records: list[dict[str, str]],
+    ksr_sentences: int,
+    threads: int,
+    device: str,
+    seed: int,
+    verbose: bool = True,
+) -> dict:
+    rng = random.Random(seed)
+    backend = open_backend(model_path, threads=threads, device=device)
+    predictor = FutoPredictor(backend)
+
+    t0 = time.perf_counter()
+    try:
+        nw_res = eval_next_word(predictor, records, rng)
+        ksr_res = eval_ksr(predictor, records, ksr_sentences)
+        xbu_res = eval_xbu_stress(predictor, records, rng)
+    finally:
+        backend.close()
+    elapsed = time.perf_counter() - t0
+    size_mb = _model_size_mb(model_path)
+
+    if verbose:
+        print(f"\n{'=' * 74}")
+        print(f" HELD-OUT BENCHMARK: {model_path.name} ({size_mb:.1f} MiB, {len(records)} Sätze, {elapsed:.1f}s)")
+        print(f"{'=' * 74}")
+
+        ov = nw_res["overall"]
+        print(
+            f"\n1) Next-Word ({ov['n']} Positionen): "
+            f"Top-1={ov['top1_pct']:.1f}% | Top-3={ov['top3_pct']:.1f}% | MRR={ov['mrr']:.4f}"
+        )
+        for src, st in nw_res["by_source"].items():
+            print(
+                f"   - {src:<14} (n={st['n']:>4}): "
+                f"Top-1={st['top1_pct']:5.1f}% | Top-3={st['top3_pct']:5.1f}% | MRR={st['mrr']:.4f}"
+            )
+
+        print(
+            f"\n2) Keystroke Savings Rate ({ksr_res['sentences']} Sätze, {ksr_res['words']} Wörter, "
+            f"{ksr_res['total_chars']} Zeichen): "
+            f"KSR@Top-1={ksr_res['ksr_top1_pct']:.1f}% | KSR@Top-3={ksr_res['ksr_top3_pct']:.1f}%"
+        )
+
+        print("\n3) <XBU>-Stress-Suite (echter Satzkontext):")
+        if not xbu_res["supported"]:
+            print("   (kein <XBU>-Tokenizer)")
+        else:
+            for mode, st in xbu_res["modes"].items():
+                print(
+                    f"   - {mode:<14} (n={st['n']:>3}): "
+                    f"Top-1={st['top1_pct']:5.1f}% | Top-3={st['top3_pct']:5.1f}% | "
+                    f"Case-T1={st['case_top1_pct']:5.1f}%"
+                )
+
+    return {
+        "label": model_path.name,
+        "model": str(model_path),
+        "size_mb": size_mb,
+        "sentences": len(records),
+        "elapsed_seconds": round(elapsed, 2),
+        "next_word": nw_res,
+        "ksr": ksr_res,
+        "xbu_stress": xbu_res,
+    }
+
+
+def format_markdown_table(reports: list[dict]) -> str:
+    """Formatiert Held-out-Reports als GitHub-Flavored-Markdown-Tabelle."""
+    lines = [
+        "| Modell | Größe | Held-out NW T1 / T3 | MRR | KSR @1 / @3 | XBU T1 (`1T` / `2T` / `Uml` / `Präf+T`) | Laufzeit |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for r in reports:
+        ov = r["next_word"]["overall"]
+        ksr = r["ksr"]
+        xbu = r["xbu_stress"]
+        if xbu.get("supported"):
+            modes = xbu["modes"]
+            xbu_str = " / ".join(
+                f"{modes[m]['top1_pct']:.1f}%"
+                for m in ("typo_1", "typo_2", "umlaut", "prefix_typo")
+            )
+        else:
+            xbu_str = "n/a"
+        lines.append(
+            f"| `{r['label']}` | {r['size_mb']:.1f} MiB | "
+            f"{ov['top1_pct']:.1f}% / {ov['top3_pct']:.1f}% | {ov['mrr']:.4f} | "
+            f"{ksr['ksr_top1_pct']:.1f}% / {ksr['ksr_top3_pct']:.1f}% | {xbu_str} | {r['elapsed_seconds']:.1f}s |"
+        )
+    return "\n".join(lines)
+
+
+def _resolve_targets(args: argparse.Namespace) -> list[Path]:
+    if args.all:
+        models_dir = config.OUTPUT_GGUF_PATH.parent
+        return sorted(models_dir.glob("*.gguf"), key=lambda p: (p.stat().st_size, p.name))
+    if args.models:
+        return [resolve_model_path(m) for m in args.models]
+    return [resolve_default_model()]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Held-out Next-Word, KSR & XBU-Stress Benchmark.")
-    parser.add_argument("model", nargs="?", type=Path, default=None, help="Pfad zu .gguf oder PyTorch-Ordner.")
+    parser.add_argument("models", nargs="*", help="Pfad(e) oder Kurzname(n) zu .gguf oder Modell-Ordner.")
+    parser.add_argument("--all", action="store_true", help="Alle .gguf in Models/ testen.")
     parser.add_argument("--input", type=Path, default=config.HELDOUT_PATH)
     parser.add_argument("--max-sentences", type=int, default=210)
     parser.add_argument("--ksr-sentences", type=int, default=70)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--summary-only", "-q", action="store_true", help="Einzel-Details je Modell ausblenden.")
+    parser.add_argument("--markdown", "--md", action="store_true", help="Ergebnisse als Markdown-Tabelle ausgeben.")
+    parser.add_argument("--markdown-out", type=Path, default=None, help="Markdown-Tabelle in Datei speichern.")
     parser.add_argument("--json-out", type=Path, default=None)
     args = parser.parse_args()
 
-    model_path = args.model or resolve_default_model()
+    targets = _resolve_targets(args)
+    if not targets:
+        raise SystemExit("Keine Modelle zum Testen gefunden.")
+
     records = load_heldout_records(args.input, args.max_sentences, seed=args.seed)
     if not records:
         raise SystemExit(f"Keine Sätze in {args.input} gefunden.")
 
-    rng = random.Random(args.seed)
-    backend = open_backend(model_path, threads=args.threads, device=args.device)
-    predictor = FutoPredictor(backend)
-
-    t0 = time.perf_counter()
-    try:
-        nw_res = eval_next_word(predictor, records, rng)
-        ksr_res = eval_ksr(predictor, records, args.ksr_sentences)
-        xbu_res = eval_xbu_stress(predictor, records, rng)
-    finally:
-        backend.close()
-    elapsed = time.perf_counter() - t0
-
-    print(f"\n{'=' * 74}")
-    print(f" HELD-OUT BENCHMARK: {model_path.name} ({len(records)} Sätze, {elapsed:.1f}s)")
-    print(f"{'=' * 74}")
-
-    ov = nw_res["overall"]
-    print(
-        f"\n1) Next-Word ({ov['n']} Positionen): "
-        f"Top-1={ov['top1_pct']:.1f}% | Top-3={ov['top3_pct']:.1f}% | MRR={ov['mrr']:.4f}"
-    )
-    for src, st in nw_res["by_source"].items():
-        print(
-            f"   - {src:<14} (n={st['n']:>4}): "
-            f"Top-1={st['top1_pct']:5.1f}% | Top-3={st['top3_pct']:5.1f}% | MRR={st['mrr']:.4f}"
+    reports = [
+        evaluate_model(
+            t,
+            records=records,
+            ksr_sentences=args.ksr_sentences,
+            threads=args.threads,
+            device=args.device,
+            seed=args.seed,
+            verbose=not args.summary_only,
         )
+        for t in targets
+    ]
 
-    print(
-        f"\n2) Keystroke Savings Rate ({ksr_res['sentences']} Sätze, {ksr_res['words']} Wörter, "
-        f"{ksr_res['total_chars']} Zeichen): "
-        f"KSR@Top-1={ksr_res['ksr_top1_pct']:.1f}% | KSR@Top-3={ksr_res['ksr_top3_pct']:.1f}%"
-    )
+    md_table = format_markdown_table(reports) if (args.markdown or args.markdown_out is not None) else ""
+    if args.markdown:
+        print(f"\n{md_table}")
 
-    print("\n3) <XBU>-Stress-Suite (echter Satzkontext):")
-    if not xbu_res["supported"]:
-        print("   (kein <XBU>-Tokenizer)")
-    else:
-        for mode, st in xbu_res["modes"].items():
-            print(
-                f"   - {mode:<14} (n={st['n']:>3}): "
-                f"Top-1={st['top1_pct']:5.1f}% | Top-3={st['top3_pct']:5.1f}% | "
-                f"Case-T1={st['case_top1_pct']:5.1f}%"
-            )
+    if args.markdown_out is not None:
+        args.markdown_out.parent.mkdir(parents=True, exist_ok=True)
+        args.markdown_out.write_text(md_table + "\n", encoding="utf-8")
+        print(f"\n[✓] Held-out-Markdown gespeichert: {args.markdown_out}")
 
     if args.json_out is not None:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
-        report = {
-            "model": str(model_path),
-            "heldout_input": str(args.input),
-            "sentences": len(records),
-            "elapsed_seconds": round(elapsed, 2),
-            "next_word": nw_res,
-            "ksr": ksr_res,
-            "xbu_stress": xbu_res,
-        }
-        args.json_out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        payload = reports[0] if len(reports) == 1 else reports
+        args.json_out.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"\n[✓] Held-out-Report gespeichert: {args.json_out}")
 
 

@@ -789,6 +789,21 @@ def benchmark_model(
     )
 
 
+def resolve_model_path(raw: str) -> Path:
+    """Löst auch Kurznamen wie 'German-v1_5-q5km' oder Aufrufe aus Unterordnern auf."""
+    models_dir = config.OUTPUT_GGUF_PATH.parent
+    candidates = [
+        Path(raw),
+        config.BASE_DIR / raw,
+        models_dir / raw,
+        models_dir / f"{raw}.gguf",
+    ]
+    for cand in candidates:
+        if cand.exists():
+            return cand
+    return Path(raw)
+
+
 def resolve_default_model() -> Path:
     models_dir = config.OUTPUT_GGUF_PATH.parent
     candidates = [
@@ -800,7 +815,7 @@ def resolve_default_model() -> Path:
     for cand in candidates:
         if cand.exists():
             return cand
-    existing_ggufs = sorted(models_dir.glob("*.gguf"), key=lambda p: p.stat().st_size)
+    existing_ggufs = sorted(models_dir.glob("*.gguf"), key=lambda p: (p.stat().st_size, p.name))
     if existing_ggufs:
         return existing_ggufs[0]
     return config.OUTPUT_GGUF_PATH
@@ -809,23 +824,47 @@ def resolve_default_model() -> Path:
 def resolve_targets(args: argparse.Namespace) -> list[Path]:
     if args.all:
         models_dir = config.OUTPUT_GGUF_PATH.parent
-        targets = sorted(models_dir.glob("*.gguf"), key=lambda p: p.stat().st_size)
+        targets = sorted(models_dir.glob("*.gguf"), key=lambda p: (p.stat().st_size, p.name))
         if args.include_pt and config.MODEL_DIR.exists():
             targets.append(config.MODEL_DIR)
         return targets
     if args.models:
-        return [Path(m) for m in args.models]
+        return [resolve_model_path(m) for m in args.models]
     return [resolve_default_model()]
+
+
+def format_markdown_table(summaries: list[ModelSummary]) -> str:
+    """Formatiert Benchmark-Ergebnisse als GitHub-Flavored-Markdown-Tabelle."""
+    ref = summaries[0]
+    lines = [
+        (
+            f"| Modell | Größe | Top-1 ({ref.total}) | Top-3 ({ref.total}) | "
+            f"Case T1 | NW T1 ({ref.next_total}) | XBU T1 ({ref.xbu_total}) | Ø Latenz |"
+        ),
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for s in summaries:
+        t1 = f"{s.top1 / s.total * 100:.1f}%" if s.total else "n/a"
+        t3 = f"{s.top3 / s.total * 100:.1f}%" if s.total else "n/a"
+        c1 = f"{s.case_top1 / s.total * 100:.1f}%" if s.total else "n/a"
+        nw = f"{s.next_top1 / s.next_total * 100:.1f}%" if s.next_total else "n/a"
+        xbu = f"{s.xbu_top1 / s.xbu_total * 100:.1f}%" if s.xbu_total else "n/a"
+        lines.append(
+            f"| `{s.label}` | {s.size_mb:.1f} MiB | {t1} | {t3} | {c1} | {nw} | {xbu} | {s.avg_ms:.1f} ms |"
+        )
+    return "\n".join(lines)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="FUTO-DE Benchmark (libllama.so & PyTorch).")
-    parser.add_argument("models", nargs="*", help="Pfad(e) zu .gguf-Datei oder Modell-Ordner.")
+    parser.add_argument("models", nargs="*", help="Pfad(e) oder Kurzname(n) zu .gguf oder Modell-Ordner.")
     parser.add_argument("--all", action="store_true", help="Alle .gguf in Models/ testen.")
     parser.add_argument("--include-pt", action="store_true", help="Bei --all auch futo_de_final/ (PyTorch) testen.")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--device", default="cpu", help="PyTorch-Device (cpu / cuda).")
     parser.add_argument("--summary-only", "-q", action="store_true")
+    parser.add_argument("--markdown", "--md", action="store_true", help="Vergleichstabelle als Markdown ausgeben.")
+    parser.add_argument("--markdown-out", type=Path, default=None, help="Markdown-Tabelle in Datei speichern.")
     parser.add_argument("--json-out", type=Path, default=None, help="Ergebnisse als JSON speichern.")
     args = parser.parse_args()
 
@@ -838,7 +877,10 @@ def main() -> None:
         for t in targets
     ]
 
-    if len(summaries) > 1:
+    md_table = format_markdown_table(summaries) if (args.markdown or args.markdown_out is not None) else ""
+    if args.markdown:
+        print(f"\n{md_table}")
+    elif len(summaries) > 1:
         print(f"\n{'=' * 84}")
         print(" VERGLEICHSTABELLE")
         print(f"{'=' * 84}")
@@ -857,6 +899,11 @@ def main() -> None:
                 f"  {s.label:<28} | {s.size_mb:6.1f} | {t1_p:>7} | {t3_p:>7} | "
                 f"{c1_p:>6} | {nw_p:>6} | {xbu_p:>6} | {s.avg_ms:6.1f}"
             )
+
+    if args.markdown_out is not None:
+        args.markdown_out.parent.mkdir(parents=True, exist_ok=True)
+        args.markdown_out.write_text(md_table + "\n", encoding="utf-8")
+        print(f"\n[✓] Benchmark-Markdown gespeichert: {args.markdown_out}")
 
     if args.json_out is not None:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
